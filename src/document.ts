@@ -136,6 +136,7 @@ export class TaskService {
     const notebookId = parent?.notebookId || settings.taskRootNotebookId;
     const now = nowIso();
     const createdAt = input.createdAt || now;
+    const hasExplicitSource = "sourceBlockId" in input || "sourceDocId" in input || "sourceText" in input;
     const draftTask: TaskItem = {
       id: docId,
       title,
@@ -143,9 +144,9 @@ export class TaskService {
       notebookId,
       path: "",
       parentId: input.parentId,
-      sourceBlockId: input.sourceBlockId,
-      sourceDocId: input.sourceDocId,
-      sourceText: input.sourceText,
+      sourceBlockId: hasExplicitSource ? input.sourceBlockId : parent?.sourceBlockId,
+      sourceDocId: hasExplicitSource ? input.sourceDocId : parent?.sourceDocId,
+      sourceText: hasExplicitSource ? input.sourceText : parent?.sourceText,
       project: input.project?.trim() || undefined,
       category: normalizeTaskCategory(input.category),
       priority: input.priority || "none",
@@ -155,7 +156,7 @@ export class TaskService {
       planEnd: input.planEnd || undefined,
       description: input.description?.trim() || undefined,
       progressRecords: normalizeProgressRecords(input.progressRecords, createdAt),
-      noteFolderPath: input.noteFolderPath?.trim() || undefined,
+      noteFolderPath: ("noteFolderPath" in input ? input.noteFolderPath : parent?.noteFolderPath)?.trim() || undefined,
       createdAt,
       updatedAt: now,
       completedAt: input.status === COMPLETED_TASK_STATUS ? now : undefined
@@ -241,22 +242,48 @@ export class TaskService {
         });
         throw error;
       }
-      this.emit();
     }
     await syncSourceTaskReference(current.sourceBlockId, task.sourceBlockId, task.id);
     await setTaskAttrs(task);
     await this.syncTaskDocument(task.id, {
       preserveTaskDescription: "description" in normalizedPatch
     });
+    const folderChanged = current.noteFolderPath !== task.noteFolderPath;
+    const sourceChanged = current.sourceBlockId !== task.sourceBlockId
+      || current.sourceDocId !== task.sourceDocId
+      || current.sourceText !== task.sourceText;
+    if (folderChanged || sourceChanged) {
+      const descendantIds = collectTaskTreeIds(this.store.all(), task.id).filter((descendantId) => descendantId !== task.id);
+      for (const descendantId of descendantIds) {
+        const descendant = this.store.get(descendantId);
+        if (!descendant) continue;
+        const descendantPatch: Partial<TaskItem> = {};
+        if (folderChanged && descendant.noteFolderPath !== task.noteFolderPath) {
+          descendantPatch.noteFolderPath = task.noteFolderPath;
+        }
+        if (sourceChanged) {
+          if (descendant.sourceBlockId !== task.sourceBlockId) descendantPatch.sourceBlockId = task.sourceBlockId;
+          if (descendant.sourceDocId !== task.sourceDocId) descendantPatch.sourceDocId = task.sourceDocId;
+          if (descendant.sourceText !== task.sourceText) descendantPatch.sourceText = task.sourceText;
+        }
+        if (!Object.keys(descendantPatch).length) continue;
+        const updatedDescendant = await this.store.update(descendantId, descendantPatch);
+        if ("sourceBlockId" in descendantPatch) {
+          await syncSourceTaskReference(descendant.sourceBlockId, updatedDescendant.sourceBlockId, descendantId);
+        }
+        await setTaskAttrs(updatedDescendant);
+        if (sourceChanged) {
+          await this.syncTaskDocument(descendantId);
+        }
+      }
+    }
     if (current.parentId && current.parentId !== task.id) {
       await this.syncTaskDocument(current.parentId);
     }
     if (task.parentId && task.parentId !== current.parentId) {
       await this.syncTaskDocument(task.parentId);
     }
-    if (!parentIdChanged) {
-      this.emit();
-    }
+    this.emit();
     return task;
   }
 

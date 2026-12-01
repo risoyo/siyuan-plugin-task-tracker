@@ -331,6 +331,10 @@ export class TaskDialog {
     const editingTask = this.options.task;
     const editMode = Boolean(editingTask);
     const settings = this.options.service.store.getSettings();
+    const tasks = this.options.service.store.all();
+    const initialParent = !editMode && this.options.parentId
+      ? tasks.find((task) => task.id === this.options.parentId || task.docId === this.options.parentId)
+      : undefined;
     const editSource = editingTask
       ? {
         blockId: editingTask.sourceBlockId,
@@ -338,11 +342,16 @@ export class TaskDialog {
         text: editingTask.sourceText
       }
       : undefined;
-    const effectiveSource = editSource?.docId ? editSource : this.options.source;
-    const defaultMode: SourceMode = effectiveSource?.docId ? "note" : "manual";
+    const effectiveSource = editMode
+      ? editSource
+      : (this.options.source || (initialParent ? {
+        blockId: initialParent.sourceBlockId,
+        docId: initialParent.sourceDocId,
+        text: initialParent.sourceText
+      } : undefined));
+    const defaultMode: SourceMode = effectiveSource?.docId || effectiveSource?.blockId ? "note" : "manual";
     let sourceMode: SourceMode = defaultMode;
     let selectedSource = sourceMode === "note" && effectiveSource ? { ...effectiveSource } : undefined as SourceContext | undefined;
-    const tasks = this.options.service.store.all();
     const parentCandidates = tasks.filter((task) => canSelectParentTask(task, tasks, editingTask?.id));
     if (!editMode && this.options.parentId && !parentCandidates.some((task) => task.id === this.options.parentId || task.docId === this.options.parentId)) {
       showMessage("只有未完成的长期事项或本周事项可以作为新子任务的父任务。", 5000, "error");
@@ -369,7 +378,7 @@ export class TaskDialog {
     const defaultCompletedAt = editingTask?.completedAt ? toDatetimeLocal(editingTask.completedAt) : "";
     const defaultDescription = editingTask?.description || "";
     const defaultProgressRecords = normalizeProgressRecords(editingTask?.progressRecords);
-    const defaultNoteFolderPath = editingTask?.noteFolderPath?.trim() || "";
+    const defaultNoteFolderPath = (editingTask?.noteFolderPath || initialParent?.noteFolderPath)?.trim() || "";
     const defaultSourceDocId = effectiveSource?.docId || "";
     const isSubtasks = Boolean(!editMode && this.options.parentId);
     const dialogTitle = editMode ? "编辑任务" : (this.options.parentId ? "创建子任务" : "新建任务");
@@ -854,20 +863,20 @@ export class TaskDialog {
       .replace(/data-segment-value=/g, "data-source-mode-value=");
 
     const currentSourceDisplayText = (): string => {
-      if (sourceMode === "manual" || !selectedSource?.docId) {
+      if (sourceMode === "manual" || (!selectedSource?.docId && !selectedSource?.blockId)) {
         return "手动创建";
       }
       if (selectedSource.blockId && selectedSource.blockId !== selectedSource.docId) {
-        return selectedSource.text || sourceResolvedDocTitle || selectedSource.docId;
+        return selectedSource.text || sourceResolvedDocTitle || selectedSource.docId || selectedSource.blockId;
       }
-      return sourceResolvedDocTitle || selectedSource.text || selectedSource.docId;
+      return sourceResolvedDocTitle || selectedSource.text || selectedSource.docId || selectedSource.blockId || "手动创建";
     };
 
     const renderSource = () => {
       if (!sourceCard) {
         return;
       }
-      const hasNoteSource = sourceMode === "note" && Boolean(selectedSource?.docId);
+      const hasNoteSource = sourceMode === "note" && Boolean(selectedSource?.docId || selectedSource?.blockId);
       const displayText = currentSourceDisplayText();
       const displayTitle = hasNoteSource && selectedSource?.docId
         ? `笔记ID：${selectedSource.docId}`
@@ -892,7 +901,7 @@ export class TaskDialog {
             </div>
             <div class="task-note-folder__actions">
               <button type="button" class="task-note-folder__action" data-source-action="edit">${ICONS.edit}<span>编辑</span></button>
-              <button type="button" class="task-note-folder__action" data-source-action="open" ${hasNoteSource ? "" : "disabled"}><span class="task-note-folder__icon-inline">${ICONS.folder}</span><span>打开</span></button>
+              <button type="button" class="task-note-folder__action" data-source-action="open" ${selectedSource?.docId ? "" : "disabled"}><span class="task-note-folder__icon-inline">${ICONS.folder}</span><span>打开</span></button>
               <button type="button" class="task-note-folder__action task-note-folder__action--danger" data-source-action="clear" ${hasNoteSource ? "" : "disabled"}>${ICONS.trash}<span>清空</span></button>
             </div>
           </div>`;
@@ -1045,6 +1054,26 @@ export class TaskDialog {
     renderNoteFolder();
     renderProgressSection();
     cleanupDrag = enableDialogDrag();
+
+    const inheritSelectedParentDetails = (parentId: string) => {
+      if (editMode) return;
+      const parent = tasks.find((task) => task.id === parentId || task.docId === parentId);
+      noteFolderPath = parent?.noteFolderPath?.trim() || "";
+      noteFolderDraft = noteFolderPath;
+      noteFolderEditing = false;
+      selectedSource = parent?.sourceDocId || parent?.sourceBlockId ? {
+        blockId: parent.sourceBlockId,
+        docId: parent.sourceDocId,
+        text: parent.sourceText
+      } : undefined;
+      sourceMode = selectedSource ? "note" : "manual";
+      sourceDraftMode = sourceMode;
+      sourceDocIdDraft = selectedSource?.docId || "";
+      sourceResolvedDocTitle = "";
+      sourceEditing = false;
+      renderSource();
+      renderNoteFolder();
+    };
 
     const openMenu = (menu: HTMLElement, trigger: HTMLElement) => {
       menu.style.display = "";
@@ -1205,6 +1234,7 @@ export class TaskDialog {
         if (name === "parentId") {
           selectedParentValue = val;
           parentAncestorsById.get(val)?.forEach((id) => expandedParentIds.add(id));
+          inheritSelectedParentDetails(val);
         }
         updateDisplay(val, val ? label : "");
         ignoreBlur = false;
