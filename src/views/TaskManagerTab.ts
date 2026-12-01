@@ -35,7 +35,7 @@ import {
 } from "../statusConfig";
 import { openLocalFolderPath, supportsLocalFolderOpen } from "../localPath";
 import { compareOptionalDates, compareTasksByColumn, sortTaskTree } from "../taskSort";
-import { canSelectParentTask, categoryViewTasks, weeklyTaskWeekKey } from "../taskCategory";
+import { buildLongTermParentTree, canSelectParentTask, categoryViewTasks, weeklyTaskWeekKey, type ParentTaskTreeNode } from "../taskCategory";
 import {
   PRIORITY_BADGE_CONFIG,
   TASK_PRIORITY_LABELS,
@@ -270,6 +270,7 @@ export class TaskManagerTab {
   private calendarMode: "month" | "week" = "week";
   private weekStart = startOfWeek(new Date());
   private collapsedTaskIds = new Set<string>();
+  private collapsedCalendarLongTermIds = new Set<string>();
   private expandedCompletedGroups = new Set<string>();
   private completedGroupStateInitialized = false;
   private calendarUnplannedVisible = false;
@@ -2141,6 +2142,9 @@ export class TaskManagerTab {
     const ordered = [...tasks].sort((a, b) => category === "weekly"
       ? compareOptionalDates(a.planStart, b.planStart, "asc") || b.updatedAt.localeCompare(a.updatedAt)
       : b.updatedAt.localeCompare(a.updatedAt));
+    const longTermTree = category === "longTerm"
+      ? sortTaskTree(buildLongTermParentTree(ordered), (a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      : [];
     const weekRange = formatWeekRangeCompact(formatDateKey(visibleWeekStart));
     return `<section class="task-manager-followup task-manager-followup--${category}">
       <div class="task-manager-followup__header">
@@ -2155,18 +2159,37 @@ export class TaskManagerTab {
         <button class="task-manager-followup__all" type="button" data-manager-view="${category}">查看全部 ›</button>
       </div>
       <div class="task-manager-followup__list">
-        ${ordered.length ? ordered.map((task) => this.renderCalendarFollowupItem(category, task)).join("") : `<div class="task-manager-followup__empty">暂无${label}</div>`}
+        ${ordered.length
+          ? (category === "longTerm"
+            ? longTermTree.map((node) => this.renderCalendarLongTermNode(node)).join("")
+            : ordered.map((task) => this.renderCalendarFollowupItem(category, task)).join(""))
+          : `<div class="task-manager-followup__empty">暂无${label}</div>`}
       </div>
     </section>`;
   }
 
-  private renderCalendarFollowupItem(category: "longTerm" | "weekly", task: TaskItem): string {
+  private renderCalendarLongTermNode(node: ParentTaskTreeNode): string {
+    const collapsed = this.collapsedCalendarLongTermIds.has(node.task.id);
+    const hasChildren = node.children.length > 0;
+    const toggle = hasChildren
+      ? `<button class="task-manager-followup__toggle" type="button" data-action="toggle-calendar-longterm" data-task-id="${escapeAttr(node.task.id)}" aria-label="${collapsed ? "展开" : "收起"}“${escapeAttr(node.task.title)}”的子任务" aria-expanded="${!collapsed}" title="${collapsed ? "展开子任务" : "收起子任务"}">${renderChevron(!collapsed)}</button>`
+      : `<span class="task-manager-followup__toggle-placeholder" aria-hidden="true"></span>`;
+    return `<div class="task-manager-followup__tree-node">
+      ${this.renderCalendarFollowupItem("longTerm", node.task, toggle)}
+      ${hasChildren ? `<div class="task-manager-followup__tree-children" data-calendar-longterm-children ${collapsed ? "hidden" : ""}>
+        ${node.children.map((child) => this.renderCalendarLongTermNode(child)).join("")}
+      </div>` : ""}
+    </div>`;
+  }
+
+  private renderCalendarFollowupItem(category: "longTerm" | "weekly", task: TaskItem, toggle = ""): string {
     const status = getStatusBadgeConfig(task.status, this.service.store.getSettings());
     const latestProgressDate = task.progressRecords?.map((record) => record.date).filter(Boolean).sort().at(-1);
     const secondary = category === "longTerm"
       ? (latestProgressDate ? `最近推进 · ${formatHumanDate(latestProgressDate)}` : "暂无推进记录")
       : (task.description?.trim() || "");
-    return `<div class="task-manager-followup__item" data-task-id="${task.id}">
+    return `<div class="task-manager-followup__item ${toggle ? "task-manager-followup__item--tree" : ""}" data-task-id="${task.id}">
+      ${toggle}
       <span class="task-manager-followup__dot" style="background:${escapeAttr(status.dotColor)}"></span>
       <button class="task-manager-followup__task" type="button" data-task-action="open" title="${escapeAttr(task.title)}">${escapeHtml(task.title)}</button>
       <span class="task-manager-followup__chevron" aria-hidden="true">›</span>
@@ -2457,6 +2480,23 @@ export class TaskManagerTab {
     const actionButton = target.closest<HTMLElement>("[data-action]");
     if (actionButton) {
       const action = actionButton.dataset.action;
+      if (action === "toggle-calendar-longterm") {
+        event.preventDefault();
+        event.stopPropagation();
+        const taskId = actionButton.dataset.taskId;
+        const children = actionButton.closest<HTMLElement>(".task-manager-followup__tree-node")
+          ?.querySelector<HTMLElement>(":scope > [data-calendar-longterm-children]");
+        if (!taskId || !children) return;
+        const collapsed = !children.hidden;
+        children.hidden = collapsed;
+        if (collapsed) this.collapsedCalendarLongTermIds.add(taskId);
+        else this.collapsedCalendarLongTermIds.delete(taskId);
+        actionButton.setAttribute("aria-expanded", String(!collapsed));
+        actionButton.setAttribute("aria-label", `${collapsed ? "展开" : "收起"}“${this.service.store.get(taskId)?.title || ""}”的子任务`);
+        actionButton.title = collapsed ? "展开子任务" : "收起子任务";
+        actionButton.querySelector(".task-tree-chevron")?.classList.toggle("is-expanded", !collapsed);
+        return;
+      }
       if (action === "new-task") {
         this.actions.newTask({});
         return;

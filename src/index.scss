@@ -6312,7 +6312,17 @@ body.task-tracker-dialog-dragging {
 }
 
 .task-manager-followup--longTerm .task-manager-followup__list {
-  max-height: 216px;
+  max-height: 340px;
+}
+
+.task-manager-followup__tree-children {
+  border-left: 1px solid #D8E5F4;
+  margin-left: 9px;
+  padding-left: 9px;
+}
+
+.task-manager-followup__tree-children[hidden] {
+  display: none;
 }
 
 .task-manager-followup__item {
@@ -6330,7 +6340,40 @@ body.task-tracker-dialog-dragging {
   height: 72px;
 }
 
-.task-manager-followup__item:last-child {
+.task-manager-followup__item--tree {
+  gap: 4px 6px;
+  grid-template-columns: 16px 7px minmax(0, 1fr) 12px;
+}
+
+.task-manager-followup__item--tree .task-manager-followup__meta {
+  grid-column: 3 / -1;
+}
+
+.task-manager-followup__toggle,
+.task-manager-followup__toggle-placeholder {
+  align-items: center;
+  display: inline-flex;
+  height: 20px;
+  justify-content: center;
+  width: 16px;
+}
+
+.task-manager-followup__toggle {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--manager-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.task-manager-followup__toggle:hover {
+  background: #E4EEFF;
+  color: var(--manager-accent);
+}
+
+.task-manager-followup--weekly .task-manager-followup__item:last-child {
   border-bottom: 0;
 }
 
