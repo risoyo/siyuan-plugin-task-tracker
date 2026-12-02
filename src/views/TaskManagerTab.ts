@@ -3,7 +3,6 @@ import {
   addMonths,
   formatCompletedWeekLabel,
   formatDateKey,
-  formatHumanDate,
   formatHumanDatetimeOrEmpty,
   formatHumanDatetimeWithWeekday,
   formatLocalDateTimeOrEmpty,
@@ -2184,10 +2183,7 @@ export class TaskManagerTab {
 
   private renderCalendarFollowupItem(category: "longTerm" | "weekly", task: TaskItem, toggle = ""): string {
     const status = getStatusBadgeConfig(task.status, this.service.store.getSettings());
-    const latestProgressDate = task.progressRecords?.map((record) => record.date).filter(Boolean).sort().at(-1);
-    const secondary = category === "longTerm"
-      ? (latestProgressDate ? `最近推进 · ${formatHumanDate(latestProgressDate)}` : "暂无推进记录")
-      : (task.description?.trim() || "");
+    const secondary = category === "weekly" ? (task.description?.trim() || "") : "";
     return `<div class="task-manager-followup__item ${toggle ? "task-manager-followup__item--tree" : ""}" data-task-id="${task.id}">
       ${toggle}
       <span class="task-manager-followup__dot" style="background:${escapeAttr(status.dotColor)}"></span>

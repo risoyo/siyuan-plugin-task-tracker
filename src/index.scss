@@ -6336,17 +6336,18 @@ body.task-tracker-dialog-dragging {
 }
 
 .task-manager-followup--longTerm .task-manager-followup__item {
+  border-bottom: 0;
   box-sizing: border-box;
-  height: 72px;
+  height: 48px;
+}
+
+.task-manager-followup--longTerm .task-manager-followup__list > .task-manager-followup__tree-node:not(:last-child) {
+  border-bottom: 1px solid var(--manager-border);
 }
 
 .task-manager-followup__item--tree {
   gap: 4px 6px;
   grid-template-columns: 16px 7px minmax(0, 1fr) 12px;
-}
-
-.task-manager-followup__item--tree .task-manager-followup__meta {
-  grid-column: 3 / -1;
 }
 
 .task-manager-followup__toggle,
