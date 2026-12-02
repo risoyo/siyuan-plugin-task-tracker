@@ -6317,8 +6317,8 @@ body.task-tracker-dialog-dragging {
 
 .task-manager-followup__tree-children {
   border-left: 1px solid #D8E5F4;
-  margin-left: 9px;
-  padding-left: 9px;
+  margin-left: 0;
+  padding-left: 18px;
 }
 
 .task-manager-followup__tree-children[hidden] {
@@ -6339,6 +6339,10 @@ body.task-tracker-dialog-dragging {
   border-bottom: 0;
   box-sizing: border-box;
   height: 48px;
+}
+
+.task-manager-followup--longTerm .task-manager-followup__meta {
+  display: none;
 }
 
 .task-manager-followup--longTerm .task-manager-followup__list > .task-manager-followup__tree-node:not(:last-child) {
