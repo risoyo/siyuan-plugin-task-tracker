@@ -71,6 +71,7 @@ function categoryForView(view: TaskManagerView): TaskCategory | undefined {
 export interface TaskManagerNewTaskOptions {
   parentId?: string;
   presetPlanDate?: string;
+  presetPlanStart?: string;
 }
 
 export interface TaskManagerTabActions {
@@ -2101,7 +2102,8 @@ export class TaskManagerTab {
   }
 
   private renderCalendarWeekPeriod(dateKey: string, label: "上午" | "下午", tasks: CalendarWeekRenderTask[]): string {
-    return `<div class="task-manager-calendar-week-period" data-calendar-date="${dateKey}" role="button" tabindex="0" aria-label="${dateKey}${label}新建任务">
+    const period = label === "上午" ? "morning" : "afternoon";
+    return `<div class="task-manager-calendar-week-period" data-calendar-date="${dateKey}" data-calendar-period="${period}" role="button" tabindex="0" aria-label="${dateKey}${label}新建任务">
   <span class="task-manager-calendar-week-period__label">${label}</span>
   <div class="task-manager-calendar-week-period__items">
     ${tasks.length ? tasks.map((item) => this.renderCalendarWeekTaskItem(item)).join("") : `<span class="task-manager-calendar-week-row__empty">暂无日程</span>`}
@@ -2735,7 +2737,7 @@ export class TaskManagerTab {
 
     const weekPeriod = target.closest<HTMLElement>("[data-calendar-date]");
     if (weekPeriod?.dataset.calendarDate) {
-      this.actions.newTask({ presetPlanDate: weekPeriod.dataset.calendarDate });
+      this.actions.newTask(this.calendarWeekTaskPreset(weekPeriod));
       return;
     }
 
@@ -2963,7 +2965,7 @@ export class TaskManagerTab {
     const weekPeriod = target.closest<HTMLElement>("[data-calendar-date]");
     if (weekPeriod === target && weekPeriod.dataset.calendarDate && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      this.actions.newTask({ presetPlanDate: weekPeriod.dataset.calendarDate });
+      this.actions.newTask(this.calendarWeekTaskPreset(weekPeriod));
       return;
     }
     const day = target.closest<HTMLElement>(".task-manager-calendar-day");
@@ -2971,6 +2973,12 @@ export class TaskManagerTab {
       event.preventDefault();
       this.actions.newTask({ presetPlanDate: day.dataset.date });
     }
+  }
+
+  private calendarWeekTaskPreset(period: HTMLElement): TaskManagerNewTaskOptions {
+    const date = period.dataset.calendarDate || "";
+    const time = period.dataset.calendarPeriod === "afternoon" ? "14:30" : "09:30";
+    return { presetPlanDate: date, presetPlanStart: `${date}T${time}` };
   }
 
   private handleTaskAction(action: string, task: TaskItem, element?: HTMLElement): void {

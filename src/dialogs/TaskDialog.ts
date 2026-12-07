@@ -40,6 +40,7 @@ export interface TaskDialogOptions {
   source?: SourceContext;
   presetTitle?: string;
   presetPlanDate?: string;
+  presetPlanStart?: string;
   task?: TaskItem;
   onSaved?: (task: TaskItem) => void;
   onOpenTask?: (task: TaskItem) => void;
@@ -372,7 +373,7 @@ export class TaskDialog {
     const defaultCreatedAt = editingTask ? formatDateKey(new Date(editingTask.createdAt)) : formatDateKey(new Date());
     const defaultPlanStart = editingTask?.planStart
       ? toDatetimeLocal(editingTask.planStart)
-      : (this.options.presetPlanDate ? `${this.options.presetPlanDate}T09:00` : "");
+      : (this.options.presetPlanStart || (this.options.presetPlanDate ? `${this.options.presetPlanDate}T09:00` : ""));
     const defaultPlanEnd = editingTask?.planEnd ? toDatetimeLocal(editingTask.planEnd) : "";
     const defaultDueDate = editingTask?.dueDate?.slice(0, 10) || "";
     const defaultCompletedAt = editingTask?.completedAt ? toDatetimeLocal(editingTask.completedAt) : "";

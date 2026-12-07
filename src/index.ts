@@ -59,7 +59,9 @@ export default class TaskTrackerPlugin extends Plugin {
   private service: TaskService;
   private einkHub?: EinkHubSync;
   private ready: Promise<void>;
-  private taskDock?: TaskDock;
+  private dockViews = new Map<object, TaskDock>();
+  private activeDockModels = new Set<object>();
+  private dockOwners = new Map<HTMLElement, object>();
   private topBarElement?: HTMLElement;
   private topBarObserver?: MutationObserver;
   private frontend = getFrontend();
@@ -148,8 +150,10 @@ export default class TaskTrackerPlugin extends Plugin {
     this.topBarObserver?.disconnect();
     this.topBarObserver = undefined;
     this.removeTopBar();
-    this.taskDock?.destroy();
-    this.taskDock = undefined;
+    for (const view of this.dockViews.values()) view.destroy();
+    this.dockViews.clear();
+    this.activeDockModels.clear();
+    this.dockOwners.clear();
     for (const view of this.managerViews.values()) {
       view.destroy();
     }
@@ -171,6 +175,7 @@ export default class TaskTrackerPlugin extends Plugin {
       return;
     }
     this.dockRegistered = true;
+    const plugin = this;
     this.addDock({
       type: DOCK_TYPE,
       config: {
@@ -186,28 +191,42 @@ export default class TaskTrackerPlugin extends Plugin {
         if (!this.isActiveInstance()) {
           return;
         }
+        this.activeDockModels.add(dock);
         dock.element.innerHTML = `<div class="task-tracker task-tracker-empty">任务追踪加载中...</div>`;
         void this.ready.then(() => {
-          if (!this.isActiveInstance()) {
+          if (!this.isActiveInstance() || !this.activeDockModels.has(dock)) {
             return;
           }
-          this.taskDock?.destroy();
-          this.taskDock = new TaskDock(dock.element as HTMLElement, this.service, this.viewActions(), {
+          const element = dock.element as HTMLElement;
+          const previousOwner = this.dockOwners.get(element);
+          if (previousOwner && previousOwner !== dock) {
+            this.dockViews.get(previousOwner)?.destroy();
+            this.dockViews.delete(previousOwner);
+          }
+          this.dockViews.get(dock)?.destroy();
+          const view = new TaskDock(element, this.service, this.viewActions(), {
             mode: this.isMobileFrontend() ? "mobile" : "desktop"
           });
-          this.taskDock.render();
+          this.dockViews.set(dock, view);
+          this.dockOwners.set(element, dock);
+          view.render();
         }).catch((error) => {
-          dock.element.innerHTML = `<div class="task-tracker task-tracker-empty">加载失败：${error?.message || error}</div>`;
+          if (this.activeDockModels.has(dock)) {
+            dock.element.innerHTML = `<div class="task-tracker task-tracker-empty">加载失败：${error?.message || error}</div>`;
+          }
         });
       },
-      update: () => {
-        if (this.isActiveInstance()) {
-          this.taskDock?.render();
+      update() {
+        if (plugin.isActiveInstance()) {
+          plugin.dockViews.get(this)?.render();
         }
       },
-      destroy: () => {
-        this.taskDock?.destroy();
-        this.taskDock = undefined;
+      destroy() {
+        plugin.activeDockModels.delete(this);
+        const element = this.element as HTMLElement;
+        if (plugin.dockOwners.get(element) === this) plugin.dockOwners.delete(element);
+        plugin.dockViews.get(this)?.destroy();
+        plugin.dockViews.delete(this);
       }
     });
   }
@@ -503,7 +522,7 @@ export default class TaskTrackerPlugin extends Plugin {
 
   private viewActions() {
     return {
-      newTask: (options?: { presetPlanDate?: string; parentId?: string }) => void this.showTaskDialog(options || {}),
+      newTask: (options?: { presetPlanDate?: string; presetPlanStart?: string; parentId?: string }) => void this.showTaskDialog(options || {}),
       createSubtask: (parentId: string) => void this.showTaskDialog({ parentId }),
       editTask: (task: TaskItem) => void this.showTaskDialog({ task }),
       openTask: (task: TaskItem) => void this.openTask(task),
@@ -616,6 +635,7 @@ export default class TaskTrackerPlugin extends Plugin {
     source?: SourceContext;
     presetTitle?: string;
     presetPlanDate?: string;
+    presetPlanStart?: string;
     task?: TaskItem;
     preserveManagerScroll?: boolean;
   } = {}): Promise<void> {
@@ -626,6 +646,7 @@ export default class TaskTrackerPlugin extends Plugin {
       source: options.source,
       presetTitle: options.presetTitle,
       presetPlanDate: options.presetPlanDate,
+      presetPlanStart: options.presetPlanStart,
       task: options.task,
       onSaved: () => this.refreshViews(options.preserveManagerScroll === true),
       onOpenTask: (task) => void this.openTask(task),
@@ -821,7 +842,7 @@ export default class TaskTrackerPlugin extends Plugin {
   }
 
   private refreshViews(preserveManagerScroll = false): void {
-    this.taskDock?.render();
+    for (const view of this.dockViews.values()) view.render();
     for (const view of this.managerViews.values()) {
       view.render({ preserveTableScroll: preserveManagerScroll });
     }

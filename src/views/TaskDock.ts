@@ -70,6 +70,9 @@ export class TaskDock {
   private readonly isMobile: boolean;
   private mobileView: MobileDockView;
   private mobileWeekStart = startOfWeek(new Date());
+  private readonly clickListener = (event: MouseEvent) => this.handleClick(event);
+  private readonly changeListener = (event: Event) => this.handleChange(event);
+  private readonly keydownListener = (event: KeyboardEvent) => this.handleKeydown(event);
 
   constructor(
     private container: HTMLElement,
@@ -98,9 +101,9 @@ export class TaskDock {
     this.unsubscribe?.();
     this.closePopover();
     this.closeDisplaySettings();
-    this.container.onclick = null;
-    this.container.onchange = null;
-    this.container.onkeydown = null;
+    if (this.container.onclick === this.clickListener) this.container.onclick = null;
+    if (this.container.onchange === this.changeListener) this.container.onchange = null;
+    if (this.container.onkeydown === this.keydownListener) this.container.onkeydown = null;
   }
 
   render(): void {
@@ -486,9 +489,9 @@ export class TaskDock {
   /* ── Event Binding ───────────────────────────────────────── */
 
   private bind(): void {
-    this.container.onclick = (event) => this.handleClick(event);
-    this.container.onchange = (event) => this.handleChange(event);
-    this.container.onkeydown = (event) => this.handleKeydown(event);
+    this.container.onclick = this.clickListener;
+    this.container.onchange = this.changeListener;
+    this.container.onkeydown = this.keydownListener;
   }
 
   private handleClick(event: MouseEvent): void {
